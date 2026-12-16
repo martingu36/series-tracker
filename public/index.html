@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SeriesTracker — Mi Catálogo Isomórfico</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎬 SeriesTracker</h1>
+      <div class="stats" id="stats-bar">
+        <span class="stat-badge">Total: <strong id="stat-total">0</strong></span>
+        <span class="stat-badge">Viendo: <strong id="stat-watching">0</strong></span>
+        <span class="stat-badge">Completadas: <strong id="stat-completed">0</strong></span>
+      </div>
+    </header>
+
+    <section class="form-card">
+      <form id="serie-form" class="form-grid">
+        <div class="field full-mobile">
+          <label for="title">Título de la serie</label>
+          <input type="text" id="title" placeholder="Ej: Breaking Bad" required />
+        </div>
+
+        <div class="field">
+          <label for="platform">Plataforma</label>
+          <select id="platform">
+            <option value="Netflix">Netflix</option>
+            <option value="Max">Max</option>
+            <option value="Prime Video">Prime Video</option>
+            <option value="Disney+">Disney+</option>
+            <option value="Apple TV+">Apple TV+</option>
+            <option value="Movistar+">Movistar+</option>
+            <option value="Otra">Otra</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="season">Temp.</label>
+          <input type="number" id="season" min="1" value="1" />
+        </div>
+
+        <div class="field">
+          <label for="episode">Ep.</label>
+          <input type="number" id="episode" min="1" value="1" />
+        </div>
+
+        <div class="field">
+          <label for="status">Estado</label>
+          <select id="status">
+            <option value="Pendiente">Pendiente</option>
+            <option value="Viendo" selected>Viendo</option>
+            <option value="Completada">Completada</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="rating">Nota</label>
+          <select id="rating">
+            <option value="0">Sin nota</option>
+            <option value="1">1 ★</option>
+            <option value="2">2 ★★</option>
+            <option value="3">3 ★★★</option>
+            <option value="4">4 ★★★★</option>
+            <option value="5" selected>5 ★★★★★</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn-primary full-mobile">+ Añadir</button>
+      </form>
+    </section>
+
+    <div class="filters">
+      <button class="filter-btn active" data-filter="Todas">Todas</button>
+      <button class="filter-btn" data-filter="Viendo">Viendo</button>
+      <button class="filter-btn" data-filter="Pendiente">Pendientes</button>
+      <button class="filter-btn" data-filter="Completada">Completadas</button>
+    </div>
+
+    <main id="series-list" class="series-grid">
+      <div class="empty-state">Cargando catálogo...</div>
+    </main>
+  </div>
+</body>
+</html>
