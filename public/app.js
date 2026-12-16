@@ -1,12 +1,13 @@
 const API_URL = '/api/series';
 let allSeries = [];
 let currentFilter = 'Todas';
+let searchQuery = '';
 
 const form = document.getElementById('serie-form');
 const seriesListEl = document.getElementById('series-list');
 const filterButtons = document.querySelectorAll('.filter-btn');
+const searchInput = document.getElementById('search-input');
 
-// Cargar series desde el backend
 async function fetchSeries() {
   try {
     const res = await fetch(API_URL);
@@ -16,47 +17,70 @@ async function fetchSeries() {
     renderSeries();
   } catch (err) {
     console.error(err);
-    seriesListEl.innerHTML = `<div class="empty-state" style="color: #ef4444;">⚠️ Error conectando con la API.</div>`;
+    seriesListEl.innerHTML = `<div class="empty-state" style="color: #d9381e;">Error conectando con el servidor.</div>`;
   }
 }
 
-// Actualizar contadores superiores
 function updateStats() {
   document.getElementById('stat-total').textContent = allSeries.length;
   document.getElementById('stat-watching').textContent = allSeries.filter(s => s.status === 'Viendo').length;
   document.getElementById('stat-completed').textContent = allSeries.filter(s => s.status === 'Completada').length;
 }
 
-// Dibujar tarjetas en pantalla
+function getPlatformClass(platform) {
+  const firstWord = platform.split(' ')[0].replace('+', '');
+  return `plat-${firstWord}`;
+}
+
+function padZero(num) {
+  return String(num).padStart(2, '0');
+}
+
 function renderSeries() {
-  const filtered = currentFilter === 'Todas'
-    ? allSeries
-    : allSeries.filter(s => s.status === currentFilter);
+  const filtered = allSeries.filter(s => {
+    const matchesStatus = currentFilter === 'Todas' || s.status === currentFilter;
+    const matchesSearch = s.title.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesStatus && matchesSearch;
+  });
 
   if (filtered.length === 0) {
-    seriesListEl.innerHTML = `<div class="empty-state">No hay series en esta categoría.</div>`;
+    seriesListEl.innerHTML = `<div class="empty-state">No se encontraron series con los filtros actuales.</div>`;
     return;
   }
 
   seriesListEl.innerHTML = filtered.map(serie => {
-    const stars = serie.rating > 0 ? '★'.repeat(serie.rating) + '☆'.repeat(5 - serie.rating) : 'Sin valorar';
+    // Generamos 5 botones de estrella clicables
+    const starsHTML = [1, 2, 3, 4, 5].map(star => `
+      <button
+        type="button"
+        class="star-btn ${star <= serie.rating ? 'filled' : ''}"
+        title="Puntuar con ${star} estrellas"
+        onclick="updateRating(${serie.id}, ${star})"
+      >★</button>
+    `).join('');
+
     return `
       <article class="serie-card">
         <div>
           <div class="card-top">
-            <span class="platform-tag">${escapeHTML(serie.platform)}</span>
-            <span class="status-badge status-${serie.status}">${serie.status}</span>
+            <span class="platform-tag ${getPlatformClass(serie.platform)}">${escapeHTML(serie.platform)}</span>
+            <span class="status-pill">
+              <span class="status-dot dot-${serie.status}"></span>
+              ${serie.status}
+            </span>
           </div>
+
           <h2 class="serie-title">${escapeHTML(serie.title)}</h2>
+
           <div class="serie-meta">
-            <span>Temp. <strong>${serie.season}</strong> · Ep. <strong>${serie.episode}</strong></span>
-            <span class="stars">${stars}</span>
+            <span class="ep-counter">S<strong>${padZero(serie.season)}</strong> · E<strong>${padZero(serie.episode)}</strong></span>
+            <div class="stars-interactive">${starsHTML}</div>
           </div>
         </div>
 
         <div class="card-actions">
-          <button class="btn-sm" onclick="nextEpisode(${serie.id}, ${serie.episode})">+1 Ep.</button>
-          <button class="btn-sm" onclick="cycleStatus(${serie.id}, '${serie.status}')">Cambiar estado</button>
+          <button class="btn-sm" onclick="nextEpisode(${serie.id}, ${serie.episode})">+1 Episodio</button>
+          <button class="btn-sm" onclick="cycleStatus(${serie.id}, '${serie.status}')">Estado</button>
           <button class="btn-sm btn-delete" title="Eliminar" onclick="deleteSerie(${serie.id})">✕</button>
         </div>
       </article>
@@ -64,7 +88,6 @@ function renderSeries() {
   }).join('');
 }
 
-// Crear nueva serie
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
@@ -92,7 +115,6 @@ form.addEventListener('submit', async (e) => {
   fetchSeries();
 });
 
-// Avanzar +1 episodio
 async function nextEpisode(id, currentEp) {
   await fetch(`${API_URL}/${id}`, {
     method: 'PUT',
@@ -102,7 +124,15 @@ async function nextEpisode(id, currentEp) {
   fetchSeries();
 }
 
-// Rotar estado: Pendiente -> Viendo -> Completada
+async function updateRating(id, newRating) {
+  await fetch(`${API_URL}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rating: newRating })
+  });
+  fetchSeries();
+}
+
 async function cycleStatus(id, currentStatus) {
   const order = ['Pendiente', 'Viendo', 'Completada'];
   const nextStatus = order[(order.indexOf(currentStatus) + 1) % order.length];
@@ -114,14 +144,12 @@ async function cycleStatus(id, currentStatus) {
   fetchSeries();
 }
 
-// Eliminar serie
 async function deleteSerie(id) {
-  if (!confirm('¿Eliminar esta serie de tu catálogo?')) return;
+  if (!confirm('¿Eliminar esta serie del archivo?')) return;
   await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
   fetchSeries();
 }
 
-// Filtros
 filterButtons.forEach(btn => {
   btn.addEventListener('click', () => {
     filterButtons.forEach(b => b.classList.remove('active'));
@@ -131,12 +159,15 @@ filterButtons.forEach(btn => {
   });
 });
 
-// Evitar inyección XSS básica
+searchInput.addEventListener('input', (e) => {
+  searchQuery = e.target.value;
+  renderSeries();
+});
+
 function escapeHTML(str) {
   return str.replace(/[&<>"']/g, m => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[m]));
 }
 
-// Inicializar la aplicación
 fetchSeries();
