@@ -1,13 +1,16 @@
 import express from 'express';
 import serverless from 'serverless-http';
 import { getStore } from '@netlify/blobs';
+import { PLATFORMS, STATUS_OPTIONS } from '../../public/config.js';
 
 const app = express();
 const router = express.Router();
 
 app.use(express.json());
 
-// Datos iniciales por defecto si la base de datos está vacía
+const VALID_PLATFORMS = Object.keys(PLATFORMS);
+const VALID_STATUSES = STATUS_OPTIONS.map(s => s.value);
+
 const initialSeries = [
   {
     id: 1700000000001,
@@ -29,7 +32,6 @@ const initialSeries = [
   }
 ];
 
-// Función auxiliar para leer las series desde Netlify Blobs
 async function getSeriesData() {
   try {
     const store = getStore('series-tracker-db');
@@ -40,13 +42,11 @@ async function getSeriesData() {
     }
     return data;
   } catch (error) {
-    // Respaldo en memoria por si se ejecuta sin entorno Netlify Blobs
     console.warn('Usando almacenamiento en memoria temporal:', error.message);
     return initialSeries;
   }
 }
 
-// Función auxiliar para guardar las series en Netlify Blobs
 async function saveSeriesData(seriesList) {
   try {
     const store = getStore('series-tracker-db');
@@ -56,18 +56,16 @@ async function saveSeriesData(seriesList) {
   }
 }
 
-// 1. GET: Obtener todas las series
 router.get('/series', async (req, res) => {
   const series = await getSeriesData();
   res.json(series);
 });
 
-// 2. POST: Añadir una nueva serie
 router.post('/series', async (req, res) => {
   const { title, platform, season, episode, status, rating } = req.body;
 
-  if (!title || !platform) {
-    return res.status(400).json({ error: 'El título y la plataforma son obligatorios.' });
+  if (!title || !VALID_PLATFORMS.includes(platform)) {
+    return res.status(400).json({ error: 'Título o plataforma no válidos.' });
   }
 
   const series = await getSeriesData();
@@ -75,10 +73,10 @@ router.post('/series', async (req, res) => {
     id: Date.now(),
     title: title.trim(),
     platform,
-    season: Number(season) || 1,
-    episode: Number(episode) || 1,
-    status: status || 'Pendiente',
-    rating: Number(rating) || 0
+    season: Math.max(1, Number(season) || 1),
+    episode: Math.max(1, Number(episode) || 1),
+    status: VALID_STATUSES.includes(status) ? status : 'Pendiente',
+    rating: Math.min(5, Math.max(0, Number(rating) || 0))
   };
 
   series.push(newSerie);
@@ -87,7 +85,6 @@ router.post('/series', async (req, res) => {
   res.status(201).json(newSerie);
 });
 
-// 3. PUT: Actualizar una serie (estado, episodio, temporada o puntuación)
 router.put('/series/:id', async (req, res) => {
   const id = parseInt(req.params.id);
   const updates = req.body;
@@ -102,14 +99,13 @@ router.put('/series/:id', async (req, res) => {
   series[index] = {
     ...series[index],
     ...updates,
-    id // Mantenemos el ID original intacto
+    id
   };
 
   await saveSeriesData(series);
   res.json(series[index]);
 });
 
-// 4. DELETE: Eliminar una serie
 router.delete('/series/:id', async (req, res) => {
   const id = parseInt(req.params.id);
   const series = await getSeriesData();
@@ -123,7 +119,6 @@ router.delete('/series/:id', async (req, res) => {
   res.status(204).send();
 });
 
-// Montamos las rutas tanto en /api como en la raíz de la función
 app.use('/api', router);
 app.use('/.netlify/functions/api', router);
 

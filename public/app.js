@@ -1,12 +1,43 @@
+import { PLATFORMS, STATUS_OPTIONS } from './config.js';
+
 const API_URL = '/api/series';
 let allSeries = [];
 let currentFilter = 'Todas';
+let currentSort = 'recent';
 let searchQuery = '';
 
 const form = document.getElementById('serie-form');
+const platformSelect = document.getElementById('platform');
+const statusSelect = document.getElementById('status');
+const filtersContainer = document.getElementById('filters-container');
 const seriesListEl = document.getElementById('series-list');
-const filterButtons = document.querySelectorAll('.filter-btn');
 const searchInput = document.getElementById('search-input');
+const sortSelect = document.getElementById('sort-select');
+
+// Inicializar selectores y botones de filtro desde config.js
+function initControlsFromConfig() {
+  platformSelect.innerHTML = Object.entries(PLATFORMS)
+    .map(([key, cfg]) => `<option value="${key}">${cfg.label}</option>`)
+    .join('');
+
+  statusSelect.innerHTML = STATUS_OPTIONS
+    .map(st => `<option value="${st.value}" ${st.value === 'Viendo' ? 'selected' : ''}>${st.label}</option>`)
+    .join('');
+
+  const filterOptions = ['Todas', ...STATUS_OPTIONS.map(s => s.value)];
+  filtersContainer.innerHTML = filterOptions
+    .map(f => `<button class="filter-btn ${f === 'Todas' ? 'active' : ''}" data-filter="${f}">${f}</button>`)
+    .join('');
+
+  filtersContainer.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      filtersContainer.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      renderSeries();
+    });
+  });
+}
 
 async function fetchSeries() {
   try {
@@ -27,20 +58,22 @@ function updateStats() {
   document.getElementById('stat-completed').textContent = allSeries.filter(s => s.status === 'Completada').length;
 }
 
-function getPlatformClass(platform) {
-  const firstWord = platform.split(' ')[0].replace('+', '');
-  return `plat-${firstWord}`;
-}
-
 function padZero(num) {
   return String(num).padStart(2, '0');
 }
 
 function renderSeries() {
-  const filtered = allSeries.filter(s => {
+  let filtered = allSeries.filter(s => {
     const matchesStatus = currentFilter === 'Todas' || s.status === currentFilter;
     const matchesSearch = s.title.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesStatus && matchesSearch;
+  });
+
+  // Ordenación
+  filtered.sort((a, b) => {
+    if (currentSort === 'rating') return b.rating - a.rating;
+    if (currentSort === 'alpha') return a.title.localeCompare(b.title);
+    return b.id - a.id; // 'recent' por defecto
   });
 
   if (filtered.length === 0) {
@@ -49,13 +82,21 @@ function renderSeries() {
   }
 
   seriesListEl.innerHTML = filtered.map(serie => {
-    // Generamos 5 botones de estrella clicables
+    const platCfg = PLATFORMS[serie.platform] || PLATFORMS['Otra'];
+    const statusCfg = STATUS_OPTIONS.find(s => s.value === serie.status) || STATUS_OPTIONS[0];
+
+    const logoHTML = platCfg.logo
+      ? `<img src="${platCfg.logo}" alt="${escapeHTML(platCfg.label)}" class="platform-logo" />`
+      : '';
+
     const starsHTML = [1, 2, 3, 4, 5].map(star => `
       <button
         type="button"
         class="star-btn ${star <= serie.rating ? 'filled' : ''}"
         title="Puntuar con ${star} estrellas"
-        onclick="updateRating(${serie.id}, ${star})"
+        data-action="rate"
+        data-id="${serie.id}"
+        data-rating="${star}"
       >★</button>
     `).join('');
 
@@ -63,9 +104,12 @@ function renderSeries() {
       <article class="serie-card">
         <div>
           <div class="card-top">
-            <span class="platform-tag ${getPlatformClass(serie.platform)}">${escapeHTML(serie.platform)}</span>
+            <span class="platform-badge" style="background:${platCfg.bg}; color:${platCfg.color};">
+              ${logoHTML}
+              <span>${escapeHTML(platCfg.label)}</span>
+            </span>
             <span class="status-pill">
-              <span class="status-dot dot-${serie.status}"></span>
+              <span class="status-dot" style="background:${statusCfg.dotColor};"></span>
               ${serie.status}
             </span>
           </div>
@@ -79,23 +123,57 @@ function renderSeries() {
         </div>
 
         <div class="card-actions">
-          <button class="btn-sm" onclick="nextEpisode(${serie.id}, ${serie.episode})">+1 Episodio</button>
-          <button class="btn-sm" onclick="cycleStatus(${serie.id}, '${serie.status}')">Estado</button>
-          <button class="btn-sm btn-delete" title="Eliminar" onclick="deleteSerie(${serie.id})">✕</button>
+          <button class="btn-sm" data-action="next-ep" data-id="${serie.id}" data-ep="${serie.episode}">+1 Ep.</button>
+          <button class="btn-sm" data-action="next-season" data-id="${serie.id}" data-season="${serie.season}">+1 Temp.</button>
+          <button class="btn-sm" data-action="cycle-status" data-id="${serie.id}" data-status="${serie.status}">Estado</button>
+          <button class="btn-sm btn-delete" title="Eliminar" data-action="delete" data-id="${serie.id}">✕</button>
         </div>
       </article>
     `;
   }).join('');
 }
 
+// Delegación de eventos en las tarjetas (necesario al usar type="module")
+seriesListEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+
+  const { action, id } = btn.dataset;
+
+  if (action === 'next-ep') {
+    await updateSerie(id, { episode: Number(btn.dataset.ep) + 1, status: 'Viendo' });
+  } else if (action === 'next-season') {
+    await updateSerie(id, { season: Number(btn.dataset.season) + 1, episode: 1, status: 'Viendo' });
+  } else if (action === 'rate') {
+    await updateSerie(id, { rating: Number(btn.dataset.rating) });
+  } else if (action === 'cycle-status') {
+    const order = STATUS_OPTIONS.map(s => s.value);
+    const nextStatus = order[(order.indexOf(btn.dataset.status) + 1) % order.length];
+    await updateSerie(id, { status: nextStatus });
+  } else if (action === 'delete') {
+    if (!confirm('¿Eliminar esta serie del archivo?')) return;
+    await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+    fetchSeries();
+  }
+});
+
+async function updateSerie(id, payload) {
+  await fetch(`${API_URL}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  fetchSeries();
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
     title: document.getElementById('title').value.trim(),
-    platform: document.getElementById('platform').value,
+    platform: platformSelect.value,
     season: Number(document.getElementById('season').value),
     episode: Number(document.getElementById('episode').value),
-    status: document.getElementById('status').value,
+    status: statusSelect.value,
     rating: Number(document.getElementById('rating').value)
   };
 
@@ -110,57 +188,18 @@ form.addEventListener('submit', async (e) => {
   form.reset();
   document.getElementById('season').value = 1;
   document.getElementById('episode').value = 1;
-  document.getElementById('status').value = 'Viendo';
+  statusSelect.value = 'Viendo';
   document.getElementById('rating').value = 5;
   fetchSeries();
 });
 
-async function nextEpisode(id, currentEp) {
-  await fetch(`${API_URL}/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ episode: currentEp + 1, status: 'Viendo' })
-  });
-  fetchSeries();
-}
-
-async function updateRating(id, newRating) {
-  await fetch(`${API_URL}/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rating: newRating })
-  });
-  fetchSeries();
-}
-
-async function cycleStatus(id, currentStatus) {
-  const order = ['Pendiente', 'Viendo', 'Completada'];
-  const nextStatus = order[(order.indexOf(currentStatus) + 1) % order.length];
-  await fetch(`${API_URL}/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: nextStatus })
-  });
-  fetchSeries();
-}
-
-async function deleteSerie(id) {
-  if (!confirm('¿Eliminar esta serie del archivo?')) return;
-  await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
-  fetchSeries();
-}
-
-filterButtons.forEach(btn => {
-  btn.addEventListener('click', () => {
-    filterButtons.forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentFilter = btn.dataset.filter;
-    renderSeries();
-  });
-});
-
 searchInput.addEventListener('input', (e) => {
   searchQuery = e.target.value;
+  renderSeries();
+});
+
+sortSelect.addEventListener('change', (e) => {
+  currentSort = e.target.value;
   renderSeries();
 });
 
@@ -170,4 +209,5 @@ function escapeHTML(str) {
   }[m]));
 }
 
+initControlsFromConfig();
 fetchSeries();

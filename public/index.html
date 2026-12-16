@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Watchlist — Registro de Series</title>
   <link rel="stylesheet" href="styles.css" />
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <div class="container">
@@ -39,15 +39,7 @@
 
         <div class="field">
           <label for="platform">Plataforma</label>
-          <select id="platform">
-            <option value="Netflix">Netflix</option>
-            <option value="Max">Max</option>
-            <option value="Prime Video">Prime Video</option>
-            <option value="Disney+">Disney+</option>
-            <option value="Apple TV+">Apple TV+</option>
-            <option value="Movistar+">Movistar+</option>
-            <option value="Otra">Otra</option>
-          </select>
+          <select id="platform"></select>
         </div>
 
         <div class="field">
@@ -62,11 +54,7 @@
 
         <div class="field">
           <label for="status">Estado</label>
-          <select id="status">
-            <option value="Pendiente">Pendiente</option>
-            <option value="Viendo" selected>Viendo</option>
-            <option value="Completada">Completada</option>
-          </select>
+          <select id="status"></select>
         </div>
 
         <div class="field">
@@ -86,19 +74,22 @@
     </section>
 
     <div class="controls-bar">
-      <div class="filters">
-        <button class="filter-btn active" data-filter="Todas">Todas</button>
-        <button class="filter-btn" data-filter="Viendo">Viendo</button>
-        <button class="filter-btn" data-filter="Pendiente">Pendientes</button>
-        <button class="filter-btn" data-filter="Completada">Completadas</button>
-      </div>
+      <div class="filters" id="filters-container"></div>
 
-      <input
-        type="search"
-        id="search-input"
-        class="search-box"
-        placeholder="Buscar por título..."
-      />
+      <div class="search-sort-group">
+        <select id="sort-select" class="sort-box" aria-label="Ordenar por">
+          <option value="recent">Más recientes</option>
+          <option value="rating">Mejor puntuadas</option>
+          <option value="alpha">Alfabético (A–Z)</option>
+        </select>
+
+        <input
+          type="search"
+          id="search-input"
+          class="search-box"
+          placeholder="Buscar por título..."
+        />
+      </div>
     </div>
 
     <main id="series-list" class="series-grid">
