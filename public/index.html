@@ -4,97 +4,136 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Watchlist — Registro de Series</title>
+  <script>
+    // Se aplica antes de pintar para evitar un destello del tema equivocado
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('theme'); } catch (e) {}
+      var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css" />
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <div class="container">
-    <header>
-      <div class="brand-area">
-        <h1>Watchlist.</h1>
-        <p>Archivo personal de series y seguimiento de episodios</p>
-      </div>
-      <div class="stats">
-        <div class="stat-item">
-          <span class="stat-value" id="stat-total">0</span>
-          <span class="stat-label">Total</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-value" id="stat-watching">0</span>
-          <span class="stat-label">Viendo</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-value" id="stat-completed">0</span>
-          <span class="stat-label">Vistas</span>
+    <header class="masthead">
+      <div class="masthead-bar">
+        <span id="masthead-date"></span>
+        <div class="masthead-side">
+          <span id="masthead-count"></span>
+          <button type="button" id="theme-toggle" class="icon-btn" aria-label="Cambiar tema" title="Cambiar tema">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor" />
+            </svg>
+          </button>
         </div>
       </div>
+      <div class="masthead-main">
+        <h1>Watchlist<span class="accent">.</span></h1>
+        <button type="button" id="open-panel" class="btn-add">+ Añadir serie</button>
+      </div>
+      <p class="masthead-summary" id="summary">Abriendo el archivo…</p>
     </header>
 
-    <section class="form-card">
-      <form id="serie-form" class="form-grid">
-        <div class="field full-mobile">
-          <label for="title">Título</label>
-          <input type="text" id="title" placeholder="Ej: Succession" required />
-        </div>
-
-        <div class="field">
-          <label for="platform">Plataforma</label>
-          <select id="platform"></select>
-        </div>
-
-        <div class="field">
-          <label for="season">Temp.</label>
-          <input type="number" id="season" min="1" value="1" />
-        </div>
-
-        <div class="field">
-          <label for="episode">Ep.</label>
-          <input type="number" id="episode" min="1" value="1" />
-        </div>
-
-        <div class="field">
-          <label for="status">Estado</label>
-          <select id="status"></select>
-        </div>
-
-        <div class="field">
-          <label for="rating">Nota</label>
-          <select id="rating">
-            <option value="0">Sin nota</option>
-            <option value="1">1 ★</option>
-            <option value="2">2 ★★</option>
-            <option value="3">3 ★★★</option>
-            <option value="4">4 ★★★★</option>
-            <option value="5" selected>5 ★★★★★</option>
-          </select>
-        </div>
-
-        <button type="submit" class="btn-primary full-mobile">Guardar</button>
-      </form>
-    </section>
-
     <div class="controls-bar">
-      <div class="filters" id="filters-container"></div>
-
-      <div class="search-sort-group">
-        <select id="sort-select" class="sort-box" aria-label="Ordenar por">
-          <option value="recent">Más recientes</option>
-          <option value="rating">Mejor puntuadas</option>
-          <option value="alpha">Alfabético (A–Z)</option>
-        </select>
-
-        <input
-          type="search"
-          id="search-input"
-          class="search-box"
-          placeholder="Buscar por título..."
-        />
-      </div>
+      <div class="filters" id="filters-container" role="group" aria-label="Filtrar por estado"></div>
+      <input
+        type="search"
+        id="search-input"
+        class="search-box"
+        placeholder="Buscar por título..."
+        aria-label="Buscar por título"
+      />
     </div>
 
-    <main id="series-list" class="series-grid">
-      <div class="empty-state">Cargando archivo...</div>
+    <main>
+      <section id="watching-section" aria-labelledby="watching-heading" hidden>
+        <div class="section-head">
+          <h2 id="watching-heading">Viendo ahora</h2>
+        </div>
+        <div id="watching-list" class="watching-grid"></div>
+      </section>
+
+      <section aria-labelledby="collection-heading">
+        <div class="section-head">
+          <h2 id="collection-heading">Colección</h2>
+          <div class="section-tools">
+            <select id="sort-select" class="sort-box" aria-label="Ordenar por">
+              <option value="recent">Más recientes</option>
+              <option value="rating">Mejor puntuadas</option>
+              <option value="alpha">Alfabético (A–Z)</option>
+            </select>
+            <div class="view-toggle" id="view-toggle" role="group" aria-label="Tipo de vista">
+              <button type="button" class="icon-btn" data-view="grid" aria-label="Cuadrícula" title="Cuadrícula">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />
+                </svg>
+              </button>
+              <button type="button" class="icon-btn" data-view="list" aria-label="Lista" title="Lista">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M2 3h12v1.5H2zM2 7.25h12v1.5H2zM2 11.5h12V13H2z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="series-list" class="series-grid" aria-busy="true">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      </section>
     </main>
   </div>
+
+  <dialog id="add-panel" class="panel" aria-labelledby="panel-heading">
+    <form id="serie-form" class="panel-form">
+      <div class="panel-head">
+        <h2 id="panel-heading">Nueva serie</h2>
+        <button type="button" id="close-panel" class="icon-btn" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="field">
+        <label for="title">Título</label>
+        <input type="text" id="title" name="title" placeholder="Ej: Succession" autocomplete="off" required autofocus />
+      </div>
+
+      <div class="field">
+        <label for="platform">Plataforma</label>
+        <select id="platform" name="platform"></select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="season">Temporada</label>
+          <input type="number" id="season" name="season" min="1" value="1" />
+        </div>
+        <div class="field">
+          <label for="episode">Episodio</label>
+          <input type="number" id="episode" name="episode" min="1" value="1" />
+        </div>
+      </div>
+
+      <fieldset class="field">
+        <legend>Estado</legend>
+        <div class="segmented" id="status-options"></div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Nota</legend>
+        <div class="rating-picker" id="rating-options"></div>
+      </fieldset>
+
+      <p class="form-error" id="form-error" role="alert"></p>
+      <button type="submit" class="btn-add">Guardar serie</button>
+    </form>
+  </dialog>
+
+  <div id="card-menu" class="menu" popover role="menu"></div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>
 </html>
